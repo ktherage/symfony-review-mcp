@@ -1,0 +1,27 @@
+#!/usr/bin/env php
+<?php
+
+use Ktherage\SymfonyReviewMcp\Command\BuildCommand;
+use Ktherage\SymfonyReviewMcp\Kernel;
+use Symfony\Component\Console\Application;
+
+if (!is_dir(dirname(__DIR__).'/vendor')) {
+    throw new LogicException('Dependencies are missing. Try running "composer install".');
+}
+
+if (!is_file(dirname(__DIR__).'/vendor/autoload_runtime.php')) {
+    throw new LogicException('Symfony Runtime is missing. Try running "composer require symfony/runtime".');
+}
+
+require_once dirname(__DIR__).'/vendor/autoload_runtime.php';
+
+return function (array $context) {
+    $kernel = new Kernel($context['APP_ENV'], (bool) $context['APP_DEBUG']);
+    $kernel->boot();
+
+    $app = new Application('Symfony reviewer MCP', $context['APP_VERSION'], $kernel->getContainer());
+//    $app->setDefaultCommand('mcp:serve');
+    $app->addCommand($kernel->getContainer()->get(BuildCommand::class));
+
+    return $app;
+};

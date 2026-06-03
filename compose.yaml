@@ -1,0 +1,20 @@
+name: symfony-reviewer-mcp
+
+services:
+    cli:
+        tty: true
+        build:
+            context: .
+            target: base
+        working_dir: /srv
+        volumes:
+            - .:/srv
+        env_file:
+            - .env
+        networks: ['shared_qdrant', 'shared_ollama']
+
+networks:
+    shared_qdrant:
+        external: true
+    shared_ollama:
+        external: true
