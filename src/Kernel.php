@@ -125,17 +125,15 @@ class Kernel extends AbstractKernel
                 ])
 
             ->set('cached.github.http_client', CachedHttpClient::class)
-                ->decorate(LoggedHttpClient::class, priority: 1)
                 ->args([
-                    '$client' => service('.inner'),
+                    '$client' => service(LoggedHttpClient::class),
                     '$cache' => service('http_cache'),
                     '$logger' => service(LoggerInterface::class),
                     '$blacklistedPatterns' => env('json:BLACKLISTED_PATTERN'),
                 ])
             ->set(GithubHttpClient::class)
-                ->decorate('cached.github.http_client', priority: 1)
                 ->args([
-                    '$client' => service('.inner'),
+                    '$client' => service('cached.github.http_client'),
                     '$githubToken' => env('GITHUB_TOKEN'),
                 ])
 
