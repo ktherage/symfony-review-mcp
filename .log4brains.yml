@@ -1,0 +1,5 @@
+---
+project:
+  name: Symfony Reviewer MCP
+  tz: Europe/Paris
+  adrFolder: ./docs/adr
