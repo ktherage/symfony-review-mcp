@@ -21,5 +21,8 @@ ENV GITHUB_TOKEN=''
 ENV QDRANT_DSN=''
 ENV OLLAMA_DSN=''
 ENV BLACKLISTED_PATTERN='[]'
+ENV EMBEDDING_MODEL='hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0'
+ENV EMBEDDING_DIMENSIONS=768
+ENV QDRANT_COLLECTION='reviews'
 
 CMD ["php", "bin/console", "mcp:server"]

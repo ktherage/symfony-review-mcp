@@ -73,23 +73,24 @@ class Kernel extends AbstractKernel
                 ->autowire()
                 ->factory(StoreFactory::create(...))
                 ->args([
-                    '$collectionName' => 'reviews',
+                    '$collectionName' => env('QDRANT_COLLECTION'),
                     '$endpoint' => env('QDRANT_DSN'),
                     '$httpClient' => service(LoggedHttpClient::class),
-                    '$embeddingsDimension' => 768,
+                    '$embeddingsDimension' => env('int:EMBEDDING_DIMENSIONS'),
                     '$embeddingsDistance' => 'Cosine',
                 ])
 
             ->set(VectorizerInterface::class, Vectorizer::class)
                 ->autowire()
                 ->args([
-                    '$model' => 'hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0',
+                    '$model' => env('EMBEDDING_MODEL'),
                 ])
 
             ->set(ModelCatalogInterface::class, ModelCatalog::class)
                 ->args([
                     '$additionalModels' => [
-                        'hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF' => [
+                        // Exact-name key; the dumped container resolves this env key at runtime.
+                        (string) env('EMBEDDING_MODEL') => [
                             'class' => Ollama::class,
                             'capabilities' => [Capability::EMBEDDINGS],
                         ],

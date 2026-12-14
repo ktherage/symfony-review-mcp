@@ -249,9 +249,11 @@ These live in `var/dataset/pull-{id}.txt` and are the ground truth for vectoriza
 
 ### Vectorization & storage
 
-Files are sent to Ollama with the exact same embedding model used at build time —
-`hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0` (768 dimensions, `Cosine` distance) — so
-vectors stay comparable at query time. A model mismatch would silently compare apples with oranges.
+Files are sent to Ollama with the exact same embedding model used at build time, so vectors stay
+comparable at query time. The model, vector dimension and Qdrant collection come from `EMBEDDING_MODEL`,
+`EMBEDDING_DIMENSIONS` and `QDRANT_COLLECTION` (defaults: `hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0`,
+`768`, `reviews`; distance is always `Cosine`). A model mismatch would silently compare apples with oranges:
+changing the model or dimension means re-indexing into a new collection.
 
 ```mermaid
 sequenceDiagram

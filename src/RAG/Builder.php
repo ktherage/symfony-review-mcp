@@ -71,15 +71,23 @@ final readonly class Builder
                 $vectorData = $vector->getData();
                 $this->logger->debug('Returned vector', ['vector' => $vectorData]);
 
-                if (768 !== \count($vectorData)) {
-                    throw new \RuntimeException(\sprintf('Wrong dimensions: %d expected 768', \count($vectorData)));
-                }
+                try {
+                    $this->store->add(new VectorDocument(
+                        id: $id,
+                        vector: $vector,
+                        metadata: new Metadata(['content' => $content])
+                    ));
+                } catch (\Throwable $exception) {
+                    $this->logger->error('Store rejected document {file} (id {id}, {dimension} dimensions): {msg}', [
+                        'file' => $file,
+                        'id' => $id,
+                        'dimension' => \count($vectorData),
+                        'msg' => $exception->getMessage(),
+                        'exception' => $exception,
+                    ]);
 
-                $this->store->add(new VectorDocument(
-                    id: $id,
-                    vector: $vector,
-                    metadata: new Metadata(['content' => $content])
-                ));
+                    throw $exception;
+                }
                 $this->logger->info('Document {file} indexed.', ['file' => $file]);
 
                 if (rename($this->datasetDirectory.'/'.$processingName, $this->datasetDirectory.'/'.($raggedName = self::RAGGED_PREFIX.$file))) {

@@ -97,15 +97,24 @@ final class BuilderTest extends TestCase
         self::assertFileExists($this->directory.'/'.Builder::RAGGED_PREFIX.'pull-9.txt');
     }
 
-    public function testBuildRevertsFileOnVectorizationFailure(): void
+    public function testBuildLogsAndRevertsFileWhenStoreRejectsVector(): void
     {
         file_put_contents($this->directory.'/pull-1.txt', 'content');
+        $exception = new \RuntimeException('Wrong vector dimension');
+        $store = self::createStubForIntersectionOfInterfaces([StoreInterface::class, ManagedStoreInterface::class]);
+        $store->method('add')->willThrowException($exception);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(2))->method('error')->with(
+            self::anything(),
+            self::callback(static fn (array $context): bool => isset($context['dimension'])
+                ? 2 === $context['dimension'] && 1 === $context['id'] && $exception === $context['exception']
+                : 'Wrong vector dimension' === $context['msg']),
+        );
 
-        $this->makeBuilder($this->makeVectorizer(2))->build();
+        new Builder($store, $this->makeVectorizer(2), $logger, $this->directory)->build();
 
         self::assertFileExists($this->directory.'/pull-1.txt');
         self::assertFileDoesNotExist($this->directory.'/'.Builder::RAGGED_PREFIX.'pull-1.txt');
-        self::assertSame([], $this->addedDocuments);
     }
 
     public function testBuildRevertsFileWhenVectorizerReturnsNonVector(): void
