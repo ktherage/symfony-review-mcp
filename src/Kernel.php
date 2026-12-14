@@ -130,7 +130,7 @@ class Kernel extends AbstractKernel
                     '$client' => service(LoggedHttpClient::class),
                     '$cache' => service('http_cache'),
                     '$logger' => service(LoggerInterface::class),
-                    '$blacklistedPatterns' => env('json:BLACKLISTED_PATTERN'),
+                    '$ttlRules' => env('json:HTTP_CACHE_TTL_RULES'),
                 ])
             ->set(GithubHttpClient::class)
                 ->args([

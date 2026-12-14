@@ -11,6 +11,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\Exception\ClientExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseStreamInterface;
 use Symfony\Contracts\Service\ResetInterface;
@@ -45,9 +46,9 @@ final class CachedHttpClientTest extends TestCase
         $this->recursiveRemove($this->cacheDirectory);
     }
 
-    public function testBlacklistedPatternSkipsCacheAndDelegatesEveryTime(): void
+    public function testZeroTtlRuleSkipsCacheAndDelegatesEveryTime(): void
     {
-        $client = new CachedHttpClient($this->inner, $this->cache, $this->logger, ['GET https://example.com/pulls']);
+        $client = new CachedHttpClient($this->inner, $this->cache, $this->logger, ['#^GET https://example\\.com/pulls$#' => 0]);
 
         $first = $client->request('GET', 'https://example.com/pulls');
         $second = $client->request('GET', 'https://example.com/pulls');
@@ -58,7 +59,61 @@ final class CachedHttpClientTest extends TestCase
         self::assertSame('{"n": 1}', $first->getContent());
     }
 
-    public function testNonBlacklistedRequestIsCachedOnMissAndReusedOnHit(): void
+    public function testPositiveTtlRuleExpiresTheCachedEntry(): void
+    {
+        $client = new CachedHttpClient($this->inner, $this->cache, $this->logger, ['#/pulls#' => 1]);
+
+        $client->request('GET', 'https://example.com/pulls');
+        $client->request('GET', 'https://example.com/pulls');
+        self::assertSame(1, $this->inner->getRequestsCount());
+
+        sleep(2);
+        $client->request('GET', 'https://example.com/pulls');
+        self::assertSame(2, $this->inner->getRequestsCount());
+    }
+
+    public function testRequestMatchingNoRuleUsesAdapterDefaultLifetime(): void
+    {
+        $client = new CachedHttpClient($this->inner, $this->cache, $this->logger, ['#/issues#' => 0]);
+
+        $client->request('GET', 'https://example.com/pulls');
+        $client->request('GET', 'https://example.com/pulls');
+
+        self::assertSame(1, $this->inner->getRequestsCount());
+    }
+
+    public function testFirstMatchingRuleWins(): void
+    {
+        $client = new CachedHttpClient($this->inner, $this->cache, $this->logger, ['#/pulls\\?#' => 0, '#/pulls#' => 3600]);
+
+        $client->request('GET', 'https://example.com/pulls?page=1');
+        $client->request('GET', 'https://example.com/pulls?page=1');
+        self::assertSame(2, $this->inner->getRequestsCount());
+
+        $client->request('GET', 'https://example.com/pulls/1/comments');
+        $client->request('GET', 'https://example.com/pulls/1/comments');
+        self::assertSame(3, $this->inner->getRequestsCount());
+    }
+
+    public function testErrorResponseIsNotCached(): void
+    {
+        $inner = new MockHttpClient([
+            new MockResponse('{"message": "rate limited"}', ['http_code' => 429]),
+            new MockResponse('{"n": 1}', ['http_code' => 200]),
+        ]);
+        $client = new CachedHttpClient($inner, $this->cache, $this->logger);
+
+        try {
+            $client->request('GET', 'https://example.com/pulls');
+            self::fail('A 429 response must throw.');
+        } catch (ClientExceptionInterface) {
+        }
+
+        self::assertSame('{"n": 1}', $client->request('GET', 'https://example.com/pulls')->getContent());
+        self::assertSame(2, $inner->getRequestsCount());
+    }
+
+    public function testRequestIsCachedOnMissAndReusedOnHit(): void
     {
         $first = $this->client->request('GET', 'https://example.com/pulls');
         $second = $this->client->request('GET', 'https://example.com/pulls');
@@ -108,7 +163,7 @@ final class CachedHttpClientTest extends TestCase
         self::assertNotSame($this->client, $scoped);
         self::assertSame($this->cache, $this->getProperty($scoped, 'cache'));
         self::assertSame($this->logger, $this->getProperty($scoped, 'logger'));
-        self::assertSame([], $this->getProperty($scoped, 'blacklistedPatterns'));
+        self::assertSame([], $this->getProperty($scoped, 'ttlRules'));
     }
 
     public function testResetDelegatesWhenInnerSupportsReset(): void

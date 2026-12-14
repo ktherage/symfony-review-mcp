@@ -113,7 +113,7 @@ All configuration lives in `.env`:
 | `GITHUB_TOKEN` | [GitHub personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) |
 | `QDRANT_DSN` | Qdrant service URL (e.g. `http://qdrant_db:6333`) |
 | `OLLAMA_DSN` | Ollama service URL (e.g. `http://ollama:11434`) |
-| `BLACKLISTED_PATTERN` | JSON array of URL patterns to exclude from the HTTP cache |
+| `HTTP_CACHE_TTL_RULES` | JSON object `{"regex on 'METHOD url'": ttl_seconds}`; first match wins, `0` = no cache, no match = 365 days |
 | `APP_VERSION` | Version reported in the MCP metadata |
 
 ## Usage
@@ -174,8 +174,9 @@ Then register the server in Claude Desktop (`claude_desktop_config.json`) — or
 whose `merged_at` is not null — no point training on rejected ideas. Instead of paging blindly, it
 sends a single `HEAD` request and reads the total page count from the
 [`Link` header](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api).
-That discovery call is exactly what `BLACKLISTED_PATTERN` is for: it must not be hidden in the
-365-day cache.
+That discovery call gets a `0` TTL rule in `HTTP_CACHE_TTL_RULES`: it must not be hidden in the
+cache. PR list pages slide as new PRs land, so they get one day. Review comments of a merged PR
+are frozen, so they keep the 365-day default.
 
 `ReviewsFetcher` then walks `GET /repos/symfony/symfony/pulls/{id}/comments` per PR and rebuilds the
 real conversation tree — parent comments with their replies attached. The catch: the GitHub API
@@ -189,13 +190,13 @@ Both fetchers go through a small chain of [HTTP decorators](https://symfony.com/
 
 ```mermaid
 flowchart TD
-    A["GithubHttpClient (scoping + Bearer auth)"] --> B["CachedHttpClient (filesystem cache, 365d TTL)"]
+    A["GithubHttpClient (scoping + Bearer auth)"] --> B["CachedHttpClient (filesystem cache, TTL per rule)"]
     B --> C["LoggedHttpClient (structured logging)"]
     C --> D["HttpClient::create() (native Symfony)"]
 ```
 
-Each decorator adds one responsibility. `CachedHttpClient` skips the cache for blacklisted patterns
-(URL-only keys, fine for the GitHub GET fetchers), otherwise stores a serializable
+Each decorator adds one responsibility. `CachedHttpClient` picks a TTL from the first matching
+`HTTP_CACHE_TTL_RULES` regex (`0` skips the cache), never caches error responses (URL-only keys, fine for the GitHub GET fetchers), otherwise stores a serializable
 `CachedResponse`. The serialization trap: [`HttpClient::getInfo()`](https://symfony.com/doc/current/http_client.html#information-related-to-the-response)
 contains a `pause_handler` key holding a `Closure`, which cannot be serialized — `CachedResponse`
 filters non-serializable values out:
@@ -294,7 +295,7 @@ src/
 ├── Command/
 │   └── BuildCommand.php             # CLI command: mcp:build
 ├── HTTP/
-│   ├── CachedHttpClient.php         # filesystem cache decorator (+ blacklist)
+│   ├── CachedHttpClient.php         # filesystem cache decorator (TTL rules)
 │   ├── CachedResponse.php           # serializable response (filters Closures)
 │   ├── GithubHttpClient.php         # GitHub scoping + Bearer auth
 │   └── LoggedHttpClient.php         # structured logging decorator
