@@ -8,7 +8,7 @@ GREEN := \033[32m
 YELLOW:= \033[33m
 RESET := \033[0m
 
-.PHONY: help install up down build serve inspector test stan cs
+.PHONY: help install up down build serve inspector test stan cs clean-logs
 
 help: ## ✨ Show this fancy help
 	@printf "$(BOLD)$(CYAN)╭────────────────────────────────────────╮$(RESET)\n"
@@ -28,10 +28,13 @@ down: ## 🛑 Stop containers
 	docker compose down
 
 build: ## 🧠 Build the RAG (dataset → Qdrant)
-	docker compose exec -T cli php bin/console mcp:build
+	docker compose run --rm -T cli php bin/console mcp:build
 
 serve: ## 📡 Start the MCP server (stdio)
-	docker compose exec -T cli php bin/console mcp:server
+	docker compose run --rm -T cli php bin/console mcp:server
+
+clean-logs: ## 🧹 Empty var/log files (truncate, so tail -F keeps following)
+	docker compose run --rm -T cli sh -c ': > var/log/dev.log; : > var/log/prod.log'
 
 inspector: ## 🔍 Launch MCP inspector (needs npx + image built via make up)
 	-pkill -f '[.]bin/inspector'

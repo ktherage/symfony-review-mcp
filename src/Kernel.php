@@ -186,11 +186,7 @@ class Kernel extends AbstractKernel
                     'path' => '%kernel.logs_dir%/%kernel.environment%.log',
                     'level' => 'dev' === $this->getEnvironment() ? LogLevel::DEBUG : LogLevel::INFO,
                 ],
-                'stream_handler' => [
-                    'type' => 'stream',
-                    'path' => 'php://stdout',
-                    'level' => 'dev' === $this->getEnvironment() ? LogLevel::DEBUG : LogLevel::INFO,
-                ],
+                // No stdout/stderr handler: stdout carries the MCP stdio protocol. `docker compose logs cli` tails this file.
             ],
         ]);
     }

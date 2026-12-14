@@ -7,6 +7,8 @@ services:
             context: .
             target: base
         working_dir: /srv
+        # Monolog only writes to var/log: stream both env files to `docker compose logs cli`.
+        command: sh -c 'mkdir -p var/log && touch var/log/dev.log var/log/prod.log && exec tail -F var/log/dev.log var/log/prod.log'
         volumes:
             - .:/srv
         env_file:
