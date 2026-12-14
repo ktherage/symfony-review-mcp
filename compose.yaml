@@ -2,10 +2,13 @@ name: symfony-reviewer-mcp
 
 services:
     cli:
-        tty: true
         build:
             context: .
-            target: base
+            args:
+                APP_VERSION: ${APP_VERSION:-dev}
+        # Files written to the mounted ./var belong to the host user (`make` exports UID/GID).
+        user: "${UID:-1000}:${GID:-1000}"
+        init: true
         working_dir: /srv
         # Monolog only writes to var/log: stream both env files to `docker compose logs cli`.
         command: sh -c 'mkdir -p var/log && touch var/log/dev.log var/log/prod.log && exec tail -F var/log/dev.log var/log/prod.log'

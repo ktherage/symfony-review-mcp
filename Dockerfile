@@ -1,28 +1,42 @@
-FROM composer:latest AS composer
-
-ENV COMPOSER_ALLOW_SUPERUSER 1
-
-WORKDIR /srv
-
-COPY . /srv
-
-RUN composer install
-
-FROM php:8.5-cli-alpine AS base
+# syntax=docker/dockerfile:1
+FROM composer:2 AS vendor
 
 WORKDIR /srv
 
-COPY --from=composer /srv /srv
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-progress
+COPY bin bin
+COPY src src
+RUN composer dump-autoload --no-dev --classmap-authoritative
 
-ENV APP_ENV='prod'
-ENV APP_DEBUG=0
-ENV APP_VERSION='0.0.2'
-ENV GITHUB_TOKEN=''
-ENV QDRANT_DSN=''
-ENV OLLAMA_DSN=''
-ENV BLACKLISTED_PATTERN='[]'
-ENV EMBEDDING_MODEL='hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0'
-ENV EMBEDDING_DIMENSIONS=768
-ENV QDRANT_COLLECTION='reviews'
+FROM php:8.5-cli-alpine
+
+WORKDIR /srv
+
+# stdout carries the MCP stdio protocol: PHP errors must never land there.
+RUN echo 'display_errors=stderr' > "$PHP_INI_DIR/conf.d/zz-stderr.ini"
+
+COPY --from=vendor /srv /srv
+
+ENV APP_ENV=prod \
+    APP_DEBUG=0 \
+    GITHUB_TOKEN='' \
+    QDRANT_DSN='' \
+    OLLAMA_DSN='' \
+    BLACKLISTED_PATTERN='[]' \
+    EMBEDDING_MODEL='hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0' \
+    EMBEDDING_DIMENSIONS=768 \
+    QDRANT_COLLECTION='reviews'
+
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
+# No FrameworkBundle, so no cache:warmup: booting the kernel compiles the prod container.
+RUN mkdir -p var/log \
+    && php -r 'require "vendor/autoload.php"; (new Ktherage\SymfonyReviewMcp\Kernel("prod", false))->boot();' \
+    # world-writable so `docker run --user <host uid>` (make inspector) can write sessions and logs too
+    && chmod -R a+rwX var
+
+USER www-data
 
 CMD ["php", "bin/console", "mcp:server"]

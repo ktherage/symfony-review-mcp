@@ -1,5 +1,6 @@
-var/cache/
-var/dataset/
-var/logs/
-var/sessions/
-composer.yaml
+# Allow-list: only what the image needs (keeps .env, .git and var/ out of the build context).
+*
+!composer.json
+!composer.lock
+!bin/
+!src/
