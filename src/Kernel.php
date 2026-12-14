@@ -45,8 +45,6 @@ class Kernel extends AbstractKernel
 
     /**
      * @return array<class-string, array{"all": true}>
-     *
-     * @phpstan-ignore method.unused (Used in KernelTrait.)
      */
     private function getBundlesDefinition(): array
     {
@@ -57,9 +55,6 @@ class Kernel extends AbstractKernel
         ];
     }
 
-    /**
-     * @phpstan-ignore method.unused (Used in KernelTrait.)
-     */
     private function configureContainer(ContainerConfigurator $container): void
     {
         $container->services()

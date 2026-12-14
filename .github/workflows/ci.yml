@@ -25,15 +25,17 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+          # php-cs-fixer is not a dev dependency: install it as a global tool.
+          tools: php-cs-fixer
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
 
       - name: Code style (php-cs-fixer)
-        run: vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --dry-run --diff
+        run: php-cs-fixer fix --config=.php-cs-fixer.dist.php --dry-run --diff
 
       - name: Static analysis (PHPStan)
-        run: vendor/bin/phpstan analyse --no-progress
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
       - name: Unit tests (PHPUnit)
         run: vendor/bin/phpunit

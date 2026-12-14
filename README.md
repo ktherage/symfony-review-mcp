@@ -9,10 +9,12 @@ code reviews from the Symfony core repository — and it reviews like `nicolas-g
 `xabbuh` were looking over your shoulder.
 
 [![PHP](https://img.shields.io/badge/PHP-8.5-8892BF?logo=php&logoColor=white)](https://www.php.net/releases/8.5/)
-[![Symfony](https://img.shields.io/badge/Symfony-8.1-000000?logo=symfony&logoColor=white)](https://symfony.com/)
+[![Symfony](https://img.shields.io/badge/Symfony-8.2-000000?logo=symfony&logoColor=white)](https://symfony.com/)
 [![MCP](https://img.shields.io/badge/MCP-Server-blue)](https://modelcontextprotocol.io)
 [![Ollama](https://img.shields.io/badge/Ollama-embeddinggemma--300m-white)](https://ollama.com/)
 [![Qdrant](https://img.shields.io/badge/Qdrant-vector%20store-white)](https://qdrant.tech/)
+[![PHPUnit](https://img.shields.io/badge/PHPUnit-13.5-3C9CD7)](https://phpunit.de/)
+[![PHPStan](https://img.shields.io/badge/PHPStan-2.4-4F5B93)](https://phpstan.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 </div>
@@ -39,7 +41,7 @@ review your code *as*:
 > *"Review this code the way any core-team member would"*
 > — get a panel of experts
 
-Everything runs locally — **PHP 8.5 + Symfony 8.1**, [Ollama](https://ollama.com/) for embeddings
+Everything runs locally — **PHP 8.5 + Symfony 8.2**, [Ollama](https://ollama.com/) for embeddings
 (`embeddinggemma-300m`, 768 dims), [Qdrant](https://qdrant.tech/) as the vector store.
 **No GPU required**: the full historical indexing runs on CPU in a few days, then the MCP server
 serves fast semantic lookups.
@@ -89,20 +91,38 @@ Requires [Docker](https://www.docker.com/) with the Qdrant and Ollama services r
 git clone https://github.com/ktherage/symfony-review-mcp
 cd symfony-review-mcp
 
-# 1. Install dependencies
-docker compose run --rm cli composer install
+# 1. Install dependencies (host composer: the image ships without it)
+make install
 
-# 2. Build the RAG (fetch → dataset → vectorize → index)
-docker compose run --rm cli bin/console mcp:build
+# 2. Build the image and start the log-tailing container
+make up
 
-# 3. Start the MCP server
-docker compose up -d
+# 3. Build the RAG (fetch → dataset → vectorize → index)
+make build
+
+# 4. Start the MCP server (stdio)
+make serve
 ```
 
 > The initial `mcp:build` runs through *every* historical review of the Symfony repository
 > and vectorizes them one by one on CPU — expect it to take **several days** on the first run.
 > The build is incremental and crash-safe (see [below](#how-it-works)), so you can stop and
 > restart it freely.
+
+### Makefile targets
+
+| Target | Role |
+|---|---|
+| `make install` | `composer install` on the host |
+| `make up` / `make down` | Rebuild the image (no cache) and start / stop the `cli` container |
+| `make build` | `mcp:build` through `docker compose run --rm -T cli` |
+| `make serve` | `mcp:server` (stdio) through `docker compose run --rm -T cli` |
+| `make inspector` | [MCP Inspector](https://github.com/modelcontextprotocol/inspector) on the image, running as your host uid with `var/log` mounted |
+| `make clean-logs` | Truncate `var/log/dev.log` and `var/log/prod.log` (so `tail -F` keeps following) |
+| `make test` / `make stan` / `make cs` | PHPUnit, PHPStan and php-cs-fixer (dry-run) in the running container |
+
+`make` exports your `UID`/`GID` (files written to the mounted `./var` belong to you) and
+`APP_VERSION` (`git describe --tags --always --dirty`).
 
 ## Configuration
 
@@ -114,7 +134,29 @@ All configuration lives in `.env`:
 | `QDRANT_DSN` | Qdrant service URL (e.g. `http://qdrant_db:6333`) |
 | `OLLAMA_DSN` | Ollama service URL (e.g. `http://ollama:11434`) |
 | `HTTP_CACHE_TTL_RULES` | JSON object `{"regex on 'METHOD url'": ttl_seconds}`; first match wins, `0` = no cache, no match = 365 days |
-| `APP_VERSION` | Version reported in the MCP metadata |
+| `EMBEDDING_MODEL` | Ollama embedding model (default `hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0`) |
+| `EMBEDDING_DIMENSIONS` | Vector dimension of that model (default `768`) |
+| `QDRANT_COLLECTION` | Qdrant collection name (default `reviews`) |
+
+`APP_VERSION` (version reported in the MCP metadata) is not read from `.env`: it is a Docker build
+arg, defaulting to `dev` and set to `git describe --tags --always --dirty` by `make`.
+
+### Logging
+
+Monolog writes **only** to `var/log/{env}.log` (`debug` level in `dev`, `info` in `prod`): stdout is
+reserved for the MCP JSON-RPC stream, and PHP errors go to stderr (`display_errors=stderr`). The `cli`
+container just tails both log files, so follow them with:
+
+```bash
+docker compose logs -f cli
+```
+
+### Docker image
+
+The image is slim on purpose: a `.dockerignore` allow-list ships only `composer.json`,
+`composer.lock`, `bin/` and `src/` (no `.env`, no `.git`), dependencies are installed without dev
+packages in a `composer` build stage, and the final `php:8.5-cli-alpine` stage runs as `www-data`
+with the prod container compiled at build time.
 
 ## Usage
 
@@ -140,7 +182,7 @@ php bin/console mcp:server
 or via Docker, wiring the services running on your host:
 
 ```bash
-docker run -i --rm \
+docker run -i --rm --init \
   --add-host=host.docker.internal:host-gateway \
   -e QDRANT_DSN=http://host.docker.internal:6333 \
   -e OLLAMA_DSN=http://host.docker.internal:11434 \
@@ -155,7 +197,7 @@ Then register the server in Claude Desktop (`claude_desktop_config.json`) — or
     "symfony-reviewer": {
       "command": "docker",
       "args": [
-        "run", "-i", "--rm",
+        "run", "-i", "--rm", "--init",
         "--add-host=host.docker.internal:host-gateway",
         "-e", "QDRANT_DSN=http://host.docker.internal:6333",
         "-e", "OLLAMA_DSN=http://host.docker.internal:11434",

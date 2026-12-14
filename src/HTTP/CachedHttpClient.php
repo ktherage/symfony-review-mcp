@@ -29,13 +29,7 @@ final readonly class CachedHttpClient implements HttpClientInterface, ResetInter
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         $httpCall = $method.' '.$url;
-        $ttl = null;
-        foreach ($this->ttlRules as $regex => $ruleTtl) {
-            if (1 === preg_match($regex, $httpCall)) {
-                $ttl = $ruleTtl;
-                break;
-            }
-        }
+        $ttl = array_find($this->ttlRules, static fn ($ruleTtl, $regex): bool => 1 === preg_match($regex, $httpCall));
 
         if (0 === $ttl) {
             $this->logger->debug('{httpCall} matched a TTL 0 rule. Cache skipped.', ['httpCall' => $httpCall]);

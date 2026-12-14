@@ -23,26 +23,26 @@
     ],
     "require": {
         "php": ">=8.5",
-        "symfony/console": "^8.1",
-        "symfony/cache": "^8.1",
-        "symfony/http-client": "^8.1",
+        "symfony/console": "^8.2",
+        "symfony/cache": "^8.2",
+        "symfony/http-client": "^8.2",
         "symfony/ai-store": "^0.6.0",
         "symfony/ai-ollama-platform": "^0.6.0",
         "symfony/ai-qdrant-store": "^0.6.0",
-        "symfony/dependency-injection": "^8.1",
-        "symfony/config": "^8.1",
-        "symfony/runtime": "^8.1",
+        "symfony/dependency-injection": "^8.2",
+        "symfony/config": "^8.2",
+        "symfony/runtime": "^8.2",
         "symfony/mcp-bundle": "^0.8.0",
-        "symfony/monolog-bundle": "^4.0"
+        "symfony/monolog-bundle": "^4.1"
     },
     "require-dev": {
         "phpstan/extension-installer": "^1.4",
-        "phpstan/phpstan": "^2.2",
-        "phpstan/phpstan-phpunit": "^2.0",
-        "phpstan/phpstan-symfony": "^2.0",
-        "phpunit/phpunit": "^13.3",
-        "rector/rector": "^2.6",
-        "symfony/var-dumper": "^8.1"
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-phpunit": "^2.1",
+        "phpstan/phpstan-symfony": "^2.1",
+        "phpunit/phpunit": "^13.5",
+        "rector/rector": "^2.9",
+        "symfony/var-dumper": "^8.2"
     },
     "config": {
         "sort-packages": true,
@@ -71,7 +71,7 @@
     "extra": {
         "symfony": {
             "allow-contrib": false,
-            "require": ">=8.1"
+            "require": ">=8.2"
         }
     }
 }
