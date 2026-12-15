@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Ktherage\SymfonyReviewMcp\Tests\RAG\Fetcher;
 
-use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\ScopingHttpClient;
 use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
@@ -61,7 +61,7 @@ final class PullsFetcherTest extends TestCase
             )]]);
         });
 
-        return new PullsFetcher(new GithubHttpClient($mockHttpClient), new HttpHeaderParser(), 3600);
+        return new PullsFetcher(ScopingHttpClient::forBaseUri($mockHttpClient, 'https://api.github.com/'), new HttpHeaderParser(), 3600);
     }
 
     public function testFetchYieldsOnlyMergedPullsWithAllFields(): void

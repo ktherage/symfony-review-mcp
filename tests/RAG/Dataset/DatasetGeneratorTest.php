@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ktherage\SymfonyReviewMcp\Tests\RAG\Dataset;
 
-use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Builder;
 use Ktherage\SymfonyReviewMcp\RAG\Dataset\DatasetGenerator;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
@@ -13,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\ScopingHttpClient;
 use Symfony\Component\WebLink\HttpHeaderParser;
 
 final class DatasetGeneratorTest extends TestCase
@@ -124,7 +124,7 @@ final class DatasetGeneratorTest extends TestCase
             throw new \LogicException(\sprintf('Unexpected request: %s %s', $method, $url));
         });
 
-        $githubClient = new GithubHttpClient($inner);
+        $githubClient = ScopingHttpClient::forBaseUri($inner, 'https://api.github.com/');
 
         return new DatasetGenerator(
             new PullsFetcher($githubClient, new HttpHeaderParser(), 3600),

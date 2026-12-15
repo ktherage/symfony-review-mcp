@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ktherage\SymfonyReviewMcp\Tests\HTTP;
 
-use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\ReviewsFetcher;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +14,7 @@ use Symfony\Component\HttpClient\CachingHttpClient;
 use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\ScopingHttpClient;
 use Symfony\Component\WebLink\HttpHeaderParser;
 
 final class GithubCacheTest extends TestCase
@@ -28,18 +28,48 @@ final class GithubCacheTest extends TestCase
     /** @var array{int, array<string, string>, string} */
     private array $mockedResponse = [200, ['cache-control' => 'no-store'], '[]'];
 
+    /** @var array<string, list<string>> */
+    private array $sentHeaders = [];
+    private string $sentUrl = '';
+
     /** @param positive-int $maxTtl */
-    private function makeClient(int $maxTtl = self::REVIEW_TTL): GithubHttpClient
+    private function makeClient(int $maxTtl = self::REVIEW_TTL, ?string $token = 'x'): ScopingHttpClient
     {
         $this->clock = new MockClock();
-        $mockHttpClient = new MockHttpClient(function (): MockResponse {
+        $mockHttpClient = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
             ++$this->requestCount;
+            $this->sentUrl = $url;
+            /** @var array{normalized_headers: array<string, list<string>>} $options */
+            $this->sentHeaders = $options['normalized_headers'];
 
             return new MockResponse($this->mockedResponse[2], ['http_code' => $this->mockedResponse[0], 'response_headers' => $this->mockedResponse[1]]);
         });
         $cachePool = new TagAwareAdapter(new ArrayAdapter(clock: $this->clock));
 
-        return new GithubHttpClient(new CachingHttpClient($mockHttpClient, $cachePool, sharedCache: false, maxTtl: $maxTtl), 'x');
+        return ScopingHttpClient::forBaseUri(new CachingHttpClient($mockHttpClient, $cachePool, sharedCache: false, maxTtl: $maxTtl), 'https://api.github.com/', [
+            'headers' => [
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => '2026-03-10',
+            ],
+            'auth_bearer' => $token,
+        ]);
+    }
+
+    public function testRequestsGoToGithubWithDefaultHeadersAndBearerToken(): void
+    {
+        $this->makeClient(token: 'ghp_123456')->request('GET', '/repos/owner/repo/pulls')->getContent();
+
+        self::assertSame('https://api.github.com/repos/owner/repo/pulls', $this->sentUrl);
+        self::assertSame(['Accept: application/vnd.github+json'], $this->sentHeaders['accept']);
+        self::assertSame(['X-GitHub-Api-Version: 2026-03-10'], $this->sentHeaders['x-github-api-version']);
+        self::assertSame(['Authorization: Bearer ghp_123456'], $this->sentHeaders['authorization']);
+    }
+
+    public function testNoAuthorizationHeaderWithoutToken(): void
+    {
+        $this->makeClient(token: null)->request('GET', '/repos/owner/repo/pulls')->getContent();
+
+        self::assertArrayNotHasKey('authorization', $this->sentHeaders);
     }
 
     public function testSuccessfulPullsPageIsCachedDespiteNoStore(): void

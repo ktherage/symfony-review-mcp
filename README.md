@@ -234,12 +234,16 @@ Both fetchers go through a small chain of [HTTP decorators](https://symfony.com/
 
 ```mermaid
 flowchart TD
-    A["GithubHttpClient (scoping + Bearer auth)"] --> B["CachingHttpClient (private filesystem cache, TTL per request)"]
+    A["ScopingHttpClient (api.github.com base URI, GitHub headers, auth_bearer)"] --> B["CachingHttpClient (private filesystem cache, TTL per request)"]
     B --> C["LoggedHttpClient (structured logging)"]
     C --> D["HttpClient::create() (native Symfony)"]
 ```
 
-Each decorator adds one responsibility. Caching is Symfony's
+Each decorator adds one responsibility. The GitHub client is Symfony's
+[`ScopingHttpClient`](https://symfony.com/doc/current/http_client.html#scoping-client), built with
+`ScopingHttpClient::forBaseUri()` in `Kernel.php`: base URI, GitHub headers and the
+[`auth_bearer`](https://symfony.com/doc/current/http_client.html#authentication) option fed by
+`GITHUB_TOKEN` (no `Authorization` header when it is empty). Caching is Symfony's
 [`CachingHttpClient`](https://symfony.com/doc/current/http_client.html#caching-requests-and-responses)
 (private cache, since requests carry the Bearer token; `maxTtl` raised to 1 year). Each fetcher forces
 its TTL through the `extra.cache_policy` request option, for successful responses only: PR list pages
@@ -333,7 +337,6 @@ src/
 ├── Command/
 │   └── BuildCommand.php             # CLI command: mcp:build
 ├── HTTP/
-│   ├── GithubHttpClient.php         # GitHub scoping + Bearer auth
 │   └── LoggedHttpClient.php         # structured logging decorator
 ├── Kernel.php                       # Symfony HTTP-less kernel & DI wiring
 ├── MCP/

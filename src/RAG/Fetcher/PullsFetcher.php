@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Ktherage\SymfonyReviewMcp\RAG\Fetcher;
 
-use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Symfony\Component\HttpClient\CachePolicy;
 use Symfony\Component\WebLink\HttpHeaderParser;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class PullsFetcher
 {
     public function __construct(
-        private GithubHttpClient $client,
+        private HttpClientInterface $client,
         private HttpHeaderParser $linkParser,
         private int $cacheTtl,
     ) {

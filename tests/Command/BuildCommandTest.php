@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ktherage\SymfonyReviewMcp\Tests\Command;
 
 use Ktherage\SymfonyReviewMcp\Command\BuildCommand;
-use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Builder;
 use Ktherage\SymfonyReviewMcp\RAG\Dataset\DatasetGenerator;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
@@ -21,6 +20,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\HttpClient\ScopingHttpClient;
 use Symfony\Component\WebLink\HttpHeaderParser;
 
 final class BuildCommandTest extends TestCase
@@ -50,7 +50,7 @@ final class BuildCommandTest extends TestCase
     public function testSkipsGenerationWhenFlagIsSet(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))), new HttpHeaderParser(), 3600),
+            new PullsFetcher(ScopingHttpClient::forBaseUri(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate')), 'https://api.github.com/'), new HttpHeaderParser(), 3600),
             new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate')), new HttpHeaderParser(), 3600),
             new NullLogger(),
             $this->datasetDirectory,
@@ -89,7 +89,7 @@ final class BuildCommandTest extends TestCase
     public function testReturnsFailureWhenGenerationThrows(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))), new HttpHeaderParser(), 3600),
+            new PullsFetcher(ScopingHttpClient::forBaseUri(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), 'https://api.github.com/'), new HttpHeaderParser(), 3600),
             new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), new HttpHeaderParser(), 3600),
             new NullLogger(),
             $this->datasetDirectory,
@@ -115,7 +115,7 @@ final class BuildCommandTest extends TestCase
 
             return new MockResponse('[]');
         });
-        $githubClient = new GithubHttpClient($inner);
+        $githubClient = ScopingHttpClient::forBaseUri($inner, 'https://api.github.com/');
 
         $vectorizer = $this->createStub(VectorizerInterface::class);
         $vectorizer->method('vectorize')->willReturn(new Vector(array_fill(0, 768, 0.5)));

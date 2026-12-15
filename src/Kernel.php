@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ktherage\SymfonyReviewMcp;
 
 use Ktherage\SymfonyReviewMcp\Command\BuildCommand;
-use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\HTTP\LoggedHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\ReviewsFetcher;
@@ -34,6 +33,7 @@ use Symfony\Component\DependencyInjection\Kernel\KernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpClient\CachingHttpClient;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\HttpClient\ScopingHttpClient;
 use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -130,10 +130,18 @@ class Kernel extends AbstractKernel
                     '$maxTtl' => env('int:GITHUB_REVIEW_TTL'),
                 ])
                 ->call('setLogger', [service(LoggerInterface::class)])
-            ->set(GithubHttpClient::class)
+            ->set('github.http_client', ScopingHttpClient::class)
+                ->factory(ScopingHttpClient::forBaseUri(...))
                 ->args([
                     '$client' => service('cached.github.http_client'),
-                    '$githubToken' => env('GITHUB_TOKEN'),
+                    '$baseUri' => 'https://api.github.com/',
+                    '$defaultOptions' => [
+                        'headers' => [
+                            'Accept' => 'application/vnd.github+json',
+                            'X-GitHub-Api-Version' => '2026-03-10',
+                        ],
+                        'auth_bearer' => env('default::GITHUB_TOKEN'),
+                    ],
                 ])
 
             ->set(HttpHeaderParser::class)
@@ -141,14 +149,14 @@ class Kernel extends AbstractKernel
             ->set(PullsFetcher::class)
                 ->autowire()
                 ->args([
-                    '$client' => service(GithubHttpClient::class),
+                    '$client' => service('github.http_client'),
                     '$cacheTtl' => env('int:GITHUB_PULL_REQUEST_TTL'),
                 ])
 
             ->set(ReviewsFetcher::class)
                 ->autowire()
                 ->args([
-                    '$client' => service(GithubHttpClient::class),
+                    '$client' => service('github.http_client'),
                     '$cacheTtl' => env('int:GITHUB_REVIEW_TTL'),
                 ])
 
