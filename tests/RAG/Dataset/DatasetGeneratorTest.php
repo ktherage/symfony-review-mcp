@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\WebLink\HttpHeaderParser;
 
 final class DatasetGeneratorTest extends TestCase
 {
@@ -126,7 +127,7 @@ final class DatasetGeneratorTest extends TestCase
         $githubClient = new GithubHttpClient($inner);
 
         return new DatasetGenerator(
-            new PullsFetcher($githubClient),
+            new PullsFetcher($githubClient, new HttpHeaderParser()),
             new ReviewsFetcher($githubClient),
             new NullLogger(),
             $this->directory,

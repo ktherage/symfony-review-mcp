@@ -21,6 +21,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\WebLink\HttpHeaderParser;
 
 final class BuildCommandTest extends TestCase
 {
@@ -49,7 +50,7 @@ final class BuildCommandTest extends TestCase
     public function testSkipsGenerationWhenFlagIsSet(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate')))),
+            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))), new HttpHeaderParser()),
             new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))),
             new NullLogger(),
             $this->datasetDirectory,
@@ -88,7 +89,7 @@ final class BuildCommandTest extends TestCase
     public function testReturnsFailureWhenGenerationThrows(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')))),
+            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))), new HttpHeaderParser()),
             new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))),
             new NullLogger(),
             $this->datasetDirectory,
@@ -122,7 +123,7 @@ final class BuildCommandTest extends TestCase
         $buildCommand = new BuildCommand(
             $logger ?? new NullLogger(),
             $generator ?? new DatasetGenerator(
-                new PullsFetcher($githubClient),
+                new PullsFetcher($githubClient, new HttpHeaderParser()),
                 new ReviewsFetcher($githubClient),
                 new NullLogger(),
                 $this->datasetDirectory,

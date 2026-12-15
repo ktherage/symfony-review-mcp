@@ -214,10 +214,10 @@ Then register the server in Claude Desktop (`claude_desktop_config.json`) — or
 
 `PullsFetcher` pages `GET /repos/symfony/symfony/pulls?state=all&per_page=100`, keeping only PRs
 whose `merged_at` is not null — no point training on rejected ideas. Instead of paging blindly, it
-sends a single `HEAD` request and reads the total page count from the
-[`Link` header](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api).
-That discovery call gets a `0` TTL rule in `HTTP_CACHE_TTL_RULES`: it must not be hidden in the
-cache. PR list pages slide as new PRs land, so they get one day. Review comments of a merged PR
+follows the `rel="next"` URL of the
+[`Link` header](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
+(parsed with Symfony WebLink's `HttpHeaderParser`)
+until the last page, which has none. PR list pages slide as new PRs land, so they get one day. Review comments of a merged PR
 are frozen, so they keep the 365-day default.
 
 `ReviewsFetcher` then walks `GET /repos/symfony/symfony/pulls/{id}/comments` per PR and rebuilds the
@@ -357,7 +357,7 @@ src/
     ├── Dataset/
     │   └── DatasetGenerator.php     # pull-{id}.txt generation
     └── Fetcher/
-        ├── PullsFetcher.php         # merged PRs (HEAD + Link header)
+        ├── PullsFetcher.php         # merged PRs (Link rel="next")
         └── ReviewsFetcher.php       # comment threads + replies
 ```
 

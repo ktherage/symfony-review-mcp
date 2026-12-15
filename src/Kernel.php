@@ -35,6 +35,7 @@ use Symfony\Component\DependencyInjection\Kernel\AbstractKernel;
 use Symfony\Component\DependencyInjection\Kernel\KernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\env;
@@ -137,6 +138,8 @@ class Kernel extends AbstractKernel
                     '$client' => service('cached.github.http_client'),
                     '$githubToken' => env('GITHUB_TOKEN'),
                 ])
+
+            ->set(HttpHeaderParser::class)
 
             ->set(PullsFetcher::class)
                 ->autowire()

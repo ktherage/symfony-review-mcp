@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
 final class PullsFetcherTest extends TestCase
@@ -20,7 +21,7 @@ final class PullsFetcherTest extends TestCase
     private static function mergedPull(int $number, string $login, string $association, string $body): array
     {
         return [
-            'url' => "https://api.github.com/repos/symfony/symfony/pulls/$number",
+            'url' => "https://api.github.com/repos/owner/repo/pulls/$number",
             'number' => $number,
             'merged_at' => '2024-01-01T00:00:00Z',
             'user' => ['login' => $login],
@@ -30,32 +31,37 @@ final class PullsFetcherTest extends TestCase
     }
 
     /**
-     * @param list<string>                $requests
-     * @param \Closure(int): MockResponse $pageFactory
+     * @param list<string>          $requests
+     * @param \Closure(int): string $pageBodyFactory
      */
-    private function makeFetcher(array &$requests, callable $pageFactory, int $lastPage = 1): PullsFetcher
+    private function makeFetcher(array &$requests, callable $pageBodyFactory, int $lastPageNumber = 1): PullsFetcher
     {
-        $linkHeader = \sprintf(
-            '<https://api.github.com/repos/symfony/symfony/pulls?page=1>; rel="next", <https://api.github.com/repos/symfony/symfony/pulls?page=%d>; rel="last"',
-            $lastPage,
-        );
-
-        $inner = new MockHttpClient(static function (string $method, string $url) use (&$requests, $pageFactory, $linkHeader): MockResponse {
+        $mockHttpClient = new MockHttpClient(static function (string $method, string $url) use (&$requests, $pageBodyFactory, $lastPageNumber): MockResponse {
+            self::assertSame('GET', $method);
             $requests[] = $method.' '.$url;
 
-            if ('HEAD' === $method) {
-                return new MockResponse('', [
-                    'http_code' => 200,
-                    'response_headers' => ['link' => $linkHeader],
-                ]);
+            $pageNumber = (int) (preg_match('/[?&]page=(\d+)/', $url, $matches) ? $matches[1] : 1);
+            $pageBody = $pageBodyFactory($pageNumber);
+
+            if (1 === $lastPageNumber) {
+                return new MockResponse($pageBody);
             }
 
-            $page = (int) (preg_match('/[?&]page=(\d+)/', $url, $matches) ? $matches[1] : 1);
+            if ($pageNumber >= $lastPageNumber) {
+                return new MockResponse($pageBody, ['response_headers' => ['link' => \sprintf(
+                    '<https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=%d>; rel="prev", <https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=1>; rel="first"',
+                    $pageNumber - 1,
+                )]]);
+            }
 
-            return $pageFactory($page);
+            return new MockResponse($pageBody, ['response_headers' => ['link' => \sprintf(
+                '<https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=%d>; rel="last", <https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=%d>; rel="next"',
+                $lastPageNumber,
+                $pageNumber + 1,
+            )]]);
         });
 
-        return new PullsFetcher(new GithubHttpClient($inner));
+        return new PullsFetcher(new GithubHttpClient($mockHttpClient), new HttpHeaderParser());
     }
 
     public function testFetchYieldsOnlyMergedPullsWithAllFields(): void
@@ -63,48 +69,45 @@ final class PullsFetcherTest extends TestCase
         $requests = [];
         $fetcher = $this->makeFetcher(
             $requests,
-            static fn (): MockResponse => new MockResponse(json_encode([
-                self::mergedPull(111, 'fabpot', 'MEMBER', 'Adds a shiny feature'),
-                [...self::mergedPull(222, 'dunglas', 'MEMBER', 'x'), 'merged_at' => null],
+            static fn (): string => json_encode([
+                self::mergedPull(111, 'alice', 'MEMBER', 'Adds a feature'),
+                [...self::mergedPull(222, 'bob', 'MEMBER', 'x'), 'merged_at' => null],
                 ['number' => 333, 'merged_at' => '2024-01-01T00:00:00Z'],
-            ], \JSON_THROW_ON_ERROR)),
+            ], \JSON_THROW_ON_ERROR),
         );
 
-        $pulls = iterator_to_array($fetcher->fetch());
+        $pullRequests = iterator_to_array($fetcher->fetch());
 
         self::assertSame([111 => [
             'id' => 111,
-            'author' => 'fabpot',
+            'author' => 'alice',
             'authorAssociation' => 'MEMBER',
-            'description' => 'Adds a shiny feature',
-        ]], $pulls);
+            'description' => 'Adds a feature',
+        ]], $pullRequests);
 
-        $gets = $this->getRequests($requests);
-        self::assertCount(1, $gets);
-        self::assertStringContainsString('state=all', $gets[0]);
-        self::assertStringContainsString('page=1', $gets[0]);
-        self::assertStringContainsString('per_page=100', $gets[0]);
+        self::assertCount(1, $requests);
+        self::assertStringContainsString('state=all', $requests[0]);
+        self::assertStringContainsString('per_page=100', $requests[0]);
     }
 
-    public function testFetchIteratesOverAllPages(): void
+    public function testFetchFollowsNextLinkUntilLastPageWithoutHeadRequest(): void
     {
         $requests = [];
         $fetcher = $this->makeFetcher(
             $requests,
-            static fn (int $page): MockResponse => new MockResponse(json_encode([
-                self::mergedPull(1 === $page ? 111 : 444, 'stof', 'MEMBER', 'fix'),
-            ], \JSON_THROW_ON_ERROR)),
-            lastPage: 2,
+            static fn (int $pageNumber): string => json_encode([
+                self::mergedPull(1 === $pageNumber ? 111 : 444, 'carol', 'MEMBER', 'fix'),
+            ], \JSON_THROW_ON_ERROR),
+            lastPageNumber: 2,
         );
 
-        $pulls = iterator_to_array($fetcher->fetch());
+        $pullRequests = iterator_to_array($fetcher->fetch());
 
-        self::assertSame([111, 444], array_keys($pulls));
+        self::assertSame([111, 444], array_keys($pullRequests));
 
-        $gets = $this->getRequests($requests);
-        self::assertCount(2, $gets);
-        self::assertStringContainsString('page=1', $gets[0]);
-        self::assertStringContainsString('page=2', $gets[1]);
+        self::assertCount(2, $requests);
+        self::assertMatchesRegularExpression('#^GET https://api\.github\.com/repos/[^/]+/[^/]+/pulls\?state=all&per_page=100$#', $requests[0]);
+        self::assertSame('GET https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=2', $requests[1]);
     }
 
     public function testFetchUsesDefaultsWhenFieldsAreMissing(): void
@@ -112,55 +115,25 @@ final class PullsFetcherTest extends TestCase
         $requests = [];
         $fetcher = $this->makeFetcher(
             $requests,
-            static fn (): MockResponse => new MockResponse(json_encode([
+            static fn (): string => json_encode([
                 ['url' => 'https://x/pulls/1', 'number' => 1, 'merged_at' => '2024-01-01T00:00:00Z'],
-            ], \JSON_THROW_ON_ERROR)),
+            ], \JSON_THROW_ON_ERROR),
         );
 
-        $pulls = iterator_to_array($fetcher->fetch());
+        $pullRequests = iterator_to_array($fetcher->fetch());
 
-        self::assertSame('!!NOT PROVIDED!!', $pulls[1]['author']);
-        self::assertSame('!!NOT PROVIDED!!', $pulls[1]['authorAssociation']);
-        self::assertSame('!!NOT PROVIDED!!', $pulls[1]['description']);
+        self::assertSame('!!NOT PROVIDED!!', $pullRequests[1]['author']);
+        self::assertSame('!!NOT PROVIDED!!', $pullRequests[1]['authorAssociation']);
+        self::assertSame('!!NOT PROVIDED!!', $pullRequests[1]['description']);
     }
 
     public function testFetchRethrowsHttpExceptions(): void
     {
         $requests = [];
-        $fetcher = $this->makeFetcher($requests, static fn (): MockResponse => throw new ClientException(new MockResponse('', ['http_code' => 500])));
+        $fetcher = $this->makeFetcher($requests, static fn (): string => throw new ClientException(new MockResponse('', ['http_code' => 500])));
 
         $this->expectException(HttpExceptionInterface::class);
 
         iterator_to_array($fetcher->fetch());
-    }
-
-    public function testGetPagesCountFallsBackToOneWhenNoLinkHeader(): void
-    {
-        $inner = new MockHttpClient(static fn (string $method): MockResponse => new MockResponse('HEAD' === $method ? '' : '[]', ['http_code' => 200]));
-        $fetcher = new PullsFetcher(new GithubHttpClient($inner));
-
-        $pulls = iterator_to_array($fetcher->fetch());
-
-        self::assertSame([], $pulls);
-    }
-
-    public function testFetchRethrowsHttpExceptionsOnHead(): void
-    {
-        $inner = new MockHttpClient(static fn (string $method): MockResponse => throw new ClientException(new MockResponse('', ['http_code' => 500])));
-        $fetcher = new PullsFetcher(new GithubHttpClient($inner));
-
-        $this->expectException(HttpExceptionInterface::class);
-
-        iterator_to_array($fetcher->fetch());
-    }
-
-    /**
-     * @param list<string> $requests
-     *
-     * @return list<string>
-     */
-    private function getRequests(array $requests): array
-    {
-        return array_values(array_filter($requests, static fn (string $request): bool => str_starts_with($request, 'GET')));
     }
 }
