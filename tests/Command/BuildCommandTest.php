@@ -51,7 +51,7 @@ final class BuildCommandTest extends TestCase
     {
         $generator = new DatasetGenerator(
             new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))), new HttpHeaderParser()),
-            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))),
+            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate')), new HttpHeaderParser()),
             new NullLogger(),
             $this->datasetDirectory,
         );
@@ -90,7 +90,7 @@ final class BuildCommandTest extends TestCase
     {
         $generator = new DatasetGenerator(
             new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))), new HttpHeaderParser()),
-            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))),
+            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), new HttpHeaderParser()),
             new NullLogger(),
             $this->datasetDirectory,
         );
@@ -124,7 +124,7 @@ final class BuildCommandTest extends TestCase
             $logger ?? new NullLogger(),
             $generator ?? new DatasetGenerator(
                 new PullsFetcher($githubClient, new HttpHeaderParser()),
-                new ReviewsFetcher($githubClient),
+                new ReviewsFetcher($githubClient, new HttpHeaderParser()),
                 new NullLogger(),
                 $this->datasetDirectory,
             ),

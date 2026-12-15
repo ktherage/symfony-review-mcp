@@ -220,7 +220,8 @@ follows the `rel="next"` URL of the
 until the last page, which has none. PR list pages slide as new PRs land, so they get one day. Review comments of a merged PR
 are frozen, so they keep the 365-day default.
 
-`ReviewsFetcher` then walks `GET /repos/symfony/symfony/pulls/{id}/comments` per PR and rebuilds the
+`ReviewsFetcher` then walks `GET /repos/symfony/symfony/pulls/{id}/comments?per_page=100` per PR,
+following `rel="next"` the same way until every page is collected, and rebuilds the
 real conversation tree — parent comments with their replies attached. The catch: the GitHub API
 does not guarantee comment order. If a reply arrives before its parent, it is parked in a temporary
 pool (`$repliesTempPool`) and re-attached as soon as the parent shows up — otherwise any thread
@@ -358,7 +359,7 @@ src/
     │   └── DatasetGenerator.php     # pull-{id}.txt generation
     └── Fetcher/
         ├── PullsFetcher.php         # merged PRs (Link rel="next")
-        └── ReviewsFetcher.php       # comment threads + replies
+        └── ReviewsFetcher.php       # comment threads + replies (Link rel="next")
 ```
 
 ## Limitations & next steps

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Exception\ClientException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\Exception\HttpExceptionInterface;
 
 final class ReviewsFetcherTest extends TestCase
@@ -20,7 +21,7 @@ final class ReviewsFetcherTest extends TestCase
      */
     private function makeFetcher(array $comments): ReviewsFetcher
     {
-        return new ReviewsFetcher(new MockHttpClient(new MockResponse(json_encode($comments, \JSON_THROW_ON_ERROR))));
+        return new ReviewsFetcher(new MockHttpClient(new MockResponse(json_encode($comments, \JSON_THROW_ON_ERROR))), new HttpHeaderParser());
     }
 
     public function testFetchMapsReviewFields(): void
@@ -28,7 +29,7 @@ final class ReviewsFetcherTest extends TestCase
         $fetcher = $this->makeFetcher([
             [
                 'id' => 42,
-                'user' => ['login' => 'dunglas'],
+                'user' => ['login' => 'alice'],
                 'author_association' => 'MEMBER',
                 'path' => 'src/Kernel.php',
                 'diff_hunk' => '@@ -1 +1 @@',
@@ -42,7 +43,7 @@ final class ReviewsFetcherTest extends TestCase
         self::assertSame([
             42 => [
                 'id' => 42,
-                'reviewer' => 'dunglas',
+                'reviewer' => 'alice',
                 'reviewerAssociation' => 'MEMBER',
                 'file' => 'src/Kernel.php',
                 'diff' => '@@ -1 +1 @@',
@@ -112,6 +113,35 @@ final class ReviewsFetcherTest extends TestCase
         self::assertSame(1, $firstReply['replyTo']);
     }
 
+    public function testFetchFollowsNextLinkAndAttachesReplyFromLaterPage(): void
+    {
+        $requestedUrls = [];
+        $mockHttpClient = new MockHttpClient(static function (string $method, string $url) use (&$requestedUrls): MockResponse {
+            $requestedUrls[] = $url;
+
+            if (!str_contains($url, 'page=2')) {
+                return new MockResponse(
+                    json_encode([['id' => 1, 'user' => ['login' => 'alice'], 'body' => 'main comment']], \JSON_THROW_ON_ERROR),
+                    ['response_headers' => ['link' => '<https://api.github.com/repos/owner/repo/pulls/123/comments?per_page=100&page=3>; rel="last", <https://api.github.com/repos/owner/repo/pulls/123/comments?per_page=100&page=2>; rel="next"']],
+                );
+            }
+
+            return new MockResponse(json_encode([['id' => 2, 'in_reply_to_id' => 1, 'user' => ['login' => 'bob'], 'body' => 'late reply']], \JSON_THROW_ON_ERROR));
+        }, 'https://api.github.com');
+
+        $reviews = iterator_to_array((new ReviewsFetcher($mockHttpClient, new HttpHeaderParser()))->fetch(123));
+
+        self::assertCount(2, $requestedUrls);
+        self::assertMatchesRegularExpression('#^https://api\.github\.com/repos/[^/]+/[^/]+/pulls/123/comments\?per_page=100$#', $requestedUrls[0]);
+        self::assertSame('https://api.github.com/repos/owner/repo/pulls/123/comments?per_page=100&page=2', $requestedUrls[1]);
+        self::assertSame([1], array_keys($reviews));
+        $replies = $reviews[1]['replies'] ?? [];
+        /** @var array<string, mixed> $firstReply */
+        $firstReply = $replies[0] ?? [];
+        self::assertSame('late reply', $firstReply['comment']);
+        self::assertSame(1, $firstReply['replyTo']);
+    }
+
     public function testFetchThrowsWhenIdIsMissing(): void
     {
         $fetcher = $this->makeFetcher([
@@ -126,8 +156,8 @@ final class ReviewsFetcherTest extends TestCase
 
     public function testFetchRethrowsHttpExceptions(): void
     {
-        $inner = new MockHttpClient(static fn (): MockResponse => throw new ClientException(new MockResponse('', ['http_code' => 500])));
-        $fetcher = new ReviewsFetcher($inner);
+        $mockHttpClient = new MockHttpClient(static fn (): MockResponse => throw new ClientException(new MockResponse('', ['http_code' => 500])));
+        $fetcher = new ReviewsFetcher($mockHttpClient, new HttpHeaderParser());
 
         $this->expectException(HttpExceptionInterface::class);
 

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Ktherage\SymfonyReviewMcp\RAG\Fetcher;
 
+use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final readonly class ReviewsFetcher
 {
     public function __construct(
         private HttpClientInterface $client,
+        private HttpHeaderParser $linkParser,
     ) {
     }
 
@@ -37,22 +39,41 @@ final readonly class ReviewsFetcher
      */
     public function fetch(int|string $pullId): \Generator
     {
-        /** @var list<array<string, mixed>> $response */
-        $response = $this->client->request(
-            'GET',
-            "/repos/symfony/symfony/pulls/$pullId/comments",
-            [
-                'headers' => [
-                    'Accept' => 'application/vnd.github+json',
-                ],
+        $url = "/repos/symfony/symfony/pulls/$pullId/comments";
+        $options = [
+            'query' => ['per_page' => 100],
+            'headers' => [
+                'Accept' => 'application/vnd.github+json',
             ],
-        )->toArray();
+        ];
+        $comments = [];
 
-        return $this->buildReviews($response);
+        // A reply can land on a later page than its parent.
+        do {
+            $response = $this->client->request('GET', $url, $options);
+            /** @var list<array<string, mixed>> $pageComments */
+            $pageComments = $response->toArray();
+            $comments = [...$comments, ...$pageComments];
+            $url = $this->nextPageUrl($response->getHeaders()['link'] ?? []);
+        } while (null !== $url);
+
+        return $this->buildReviews($comments);
     }
 
     /**
-     * @param list<array<string, mixed>> $response
+     * @param list<string> $linkHeaders
+     */
+    private function nextPageUrl(array $linkHeaders): ?string
+    {
+        foreach ($this->linkParser->parse($linkHeaders)->getLinksByRel('next') as $link) {
+            return $link->getHref();
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $comments
      *
      * @return \Generator<int|string, array{
      *     "id": int|string,
@@ -75,32 +96,32 @@ final readonly class ReviewsFetcher
      *     "replies": array<int, array<string, mixed>>
      * }>
      */
-    private function buildReviews(iterable $response): \Generator
+    private function buildReviews(iterable $comments): \Generator
     {
         $reviews = [];
 
         /** @var array<int|string, array<int, array<string, mixed>>> $repliesTempPool */
         $repliesTempPool = [];
 
-        /** @var array<string, scalar> $githubReview */
-        foreach ($response as $githubReview) {
+        /** @var array<string, scalar> $comment */
+        foreach ($comments as $comment) {
             /** @var array<int|string, int> $reactions */
-            $reactions = $githubReview['reactions'] ?? [];
-            $id = (int) ($githubReview['id'] ?? throw new \RuntimeException('Missing review id'));
+            $reactions = $comment['reactions'] ?? [];
+            $id = (int) ($comment['id'] ?? throw new \RuntimeException('Missing review id'));
 
             /** @var int|string $inReplyTo */
-            $inReplyTo = $githubReview['in_reply_to_id'] ?? '';
+            $inReplyTo = $comment['in_reply_to_id'] ?? '';
 
             /** @var array<string, scalar> $user */
-            $user = $githubReview['user'] ?? [];
+            $user = $comment['user'] ?? [];
 
             $review = [
                 'id' => $id,
                 'reviewer' => (string) ($user['login'] ?? '!!NOT PROVIDED!!'),
-                'reviewerAssociation' => (string) ($githubReview['author_association'] ?? '!!NOT PROVIDED!!'),
-                'file' => (string) ($githubReview['path'] ?? '!!NOT PROVIDED!!'),
-                'diff' => (string) ($githubReview['diff_hunk'] ?? '!!NOT PROVIDED!!'),
-                'comment' => (string) ($githubReview['body'] ?? '!!NOT PROVIDED!!'),
+                'reviewerAssociation' => (string) ($comment['author_association'] ?? '!!NOT PROVIDED!!'),
+                'file' => (string) ($comment['path'] ?? '!!NOT PROVIDED!!'),
+                'diff' => (string) ($comment['diff_hunk'] ?? '!!NOT PROVIDED!!'),
+                'comment' => (string) ($comment['body'] ?? '!!NOT PROVIDED!!'),
                 'replyTo' => $inReplyTo,
                 'reactions' => [
                     '+1' => $reactions['+1'] ?? 0,

@@ -128,7 +128,7 @@ final class DatasetGeneratorTest extends TestCase
 
         return new DatasetGenerator(
             new PullsFetcher($githubClient, new HttpHeaderParser()),
-            new ReviewsFetcher($githubClient),
+            new ReviewsFetcher($githubClient, new HttpHeaderParser()),
             new NullLogger(),
             $this->directory,
         );
