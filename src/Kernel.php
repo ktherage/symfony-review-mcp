@@ -6,6 +6,7 @@ namespace Ktherage\SymfonyReviewMcp;
 
 use Ktherage\SymfonyReviewMcp\Command\BuildCommand;
 use Ktherage\SymfonyReviewMcp\HTTP\CachedHttpClient;
+use Ktherage\SymfonyReviewMcp\HTTP\CacheTtlResolver;
 use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\HTTP\LoggedHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
@@ -120,12 +121,16 @@ class Kernel extends AbstractKernel
                     '$logger' => service(LoggerInterface::class),
                 ])
 
+            ->set(CacheTtlResolver::class)
+                ->args([
+                    '$rules' => env('json:HTTP_CACHE_TTL_RULES'),
+                ])
             ->set('cached.github.http_client', CachedHttpClient::class)
                 ->args([
                     '$client' => service(LoggedHttpClient::class),
                     '$cache' => service('http_cache'),
                     '$logger' => service(LoggerInterface::class),
-                    '$ttlRules' => env('json:HTTP_CACHE_TTL_RULES'),
+                    '$ttlResolver' => service(CacheTtlResolver::class),
                 ])
             ->set(GithubHttpClient::class)
                 ->args([

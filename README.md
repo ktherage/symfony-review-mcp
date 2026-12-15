@@ -237,7 +237,7 @@ flowchart TD
     C --> D["HttpClient::create() (native Symfony)"]
 ```
 
-Each decorator adds one responsibility. `CachedHttpClient` picks a TTL from the first matching
+Each decorator adds one responsibility. `CachedHttpClient` asks `CacheTtlResolver` for the TTL of the first matching
 `HTTP_CACHE_TTL_RULES` regex (`0` skips the cache), never caches error responses (URL-only keys, fine for the GitHub GET fetchers), otherwise stores a serializable
 `CachedResponse`. The serialization trap: [`HttpClient::getInfo()`](https://symfony.com/doc/current/http_client.html#information-related-to-the-response)
 contains a `pause_handler` key holding a `Closure`, which cannot be serialized — `CachedResponse`
@@ -337,7 +337,8 @@ src/
 ├── Command/
 │   └── BuildCommand.php             # CLI command: mcp:build
 ├── HTTP/
-│   ├── CachedHttpClient.php         # filesystem cache decorator (TTL rules)
+│   ├── CacheTtlResolver.php         # HTTP_CACHE_TTL_RULES: first matching regex → TTL
+│   ├── CachedHttpClient.php         # filesystem cache decorator (TTL from CacheTtlResolver)
 │   ├── CachedResponse.php           # serializable response (filters Closures)
 │   ├── GithubHttpClient.php         # GitHub scoping + Bearer auth
 │   └── LoggedHttpClient.php         # structured logging decorator

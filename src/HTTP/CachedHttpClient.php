@@ -13,14 +13,11 @@ use Symfony\Contracts\Service\ResetInterface;
 
 final readonly class CachedHttpClient implements HttpClientInterface, ResetInterface
 {
-    /**
-     * @param array<string, int> $ttlRules regex matched against "METHOD url" => TTL in seconds (0 = no cache); first match wins, no match = adapter default lifetime
-     */
     public function __construct(
         private HttpClientInterface $client,
         private FilesystemAdapter $cache,
         private LoggerInterface $logger,
-        private array $ttlRules = [],
+        private CacheTtlResolver $ttlResolver = new CacheTtlResolver(),
     ) {
     }
 
@@ -28,11 +25,10 @@ final readonly class CachedHttpClient implements HttpClientInterface, ResetInter
     #[\Override]
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
-        $httpCall = $method.' '.$url;
-        $ttl = array_find($this->ttlRules, static fn ($ruleTtl, $regex): bool => 1 === preg_match($regex, $httpCall));
+        $ttl = $this->ttlResolver->resolve($method, $url);
 
         if (0 === $ttl) {
-            $this->logger->debug('{httpCall} matched a TTL 0 rule. Cache skipped.', ['httpCall' => $httpCall]);
+            $this->logger->debug('{method} {url} matched a TTL 0 rule. Cache skipped.', ['method' => $method, 'url' => $url]);
 
             return $this->client->request($method, $url, $options);
         }
@@ -92,7 +88,7 @@ final readonly class CachedHttpClient implements HttpClientInterface, ResetInter
     #[\Override]
     public function withOptions(array $options): static
     {
-        return new self($this->client->withOptions($options), $this->cache, $this->logger, $this->ttlRules);
+        return new self($this->client->withOptions($options), $this->cache, $this->logger, $this->ttlResolver);
     }
 
     #[\Override]
