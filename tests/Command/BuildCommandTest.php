@@ -73,40 +73,40 @@ final class BuildCommandTest extends TestCase
         self::assertSame(Command::SUCCESS, $exitCode);
     }
 
-    public function testReturnsFailureWhenBuildThrows(): void
+    public function testLogsAndReturnsFailureWhenBuildThrowsOutsideDev(): void
     {
         $store = $this->createMockForIntersectionOfInterfaces([StoreInterface::class, ManagedStoreInterface::class]);
-        $store->expects(self::once())->method('setup')->willThrowException(new \RuntimeException('Store exploded'));
+        $store->expects(self::once())->method('setup')->willThrowException($exception = new \RuntimeException('Store exploded'));
         $logger = $this->createMock(LoggerInterface::class);
-        $logger->expects(self::once())->method('error')->with('Store exploded');
-        $tester = $this->makeTester(logger: $logger, store: $store);
+        $logger->expects(self::once())->method('error')->with('Store exploded', ['exception' => $exception]);
+        $tester = $this->makeTester(store: $store, logger: $logger, environment: 'prod');
 
-        $exitCode = $tester->execute([]);
-
-        self::assertSame(Command::FAILURE, $exitCode);
+        self::assertSame(Command::FAILURE, $tester->execute([]));
     }
 
-    public function testReturnsFailureWhenGenerationThrows(): void
+    public function testLogsAndRethrowsWhenGenerationThrowsInDev(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(ScopingHttpClient::forBaseUri(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), 'https://api.github.com/'), new HttpHeaderParser(), 3600),
-            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), new HttpHeaderParser(), 3600),
+            new PullsFetcher(ScopingHttpClient::forBaseUri(new MockHttpClient(static fn (): MockResponse => throw new \RuntimeException('API down')), 'https://api.github.com/'), new HttpHeaderParser(), 3600),
+            new ReviewsFetcher(new MockHttpClient(), new HttpHeaderParser(), 3600),
             new NullLogger(),
             $this->datasetDirectory,
         );
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::once())->method('error')->with('API down');
-        $tester = $this->makeTester(logger: $logger, generator: $generator);
+        $tester = $this->makeTester(generator: $generator, logger: $logger, environment: 'dev');
 
-        $exitCode = $tester->execute(['--skip-build' => true]);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('API down');
 
-        self::assertSame(Command::FAILURE, $exitCode);
+        $tester->execute([]);
     }
 
     private function makeTester(
-        ?LoggerInterface $logger = null,
         ?DatasetGenerator $generator = null,
         ?StoreInterface $store = null,
+        LoggerInterface $logger = new NullLogger(),
+        string $environment = 'test',
     ): CommandTester {
         $inner = new MockHttpClient(static function (string $method, string $url): MockResponse {
             if ('HEAD' === $method) {
@@ -121,7 +121,7 @@ final class BuildCommandTest extends TestCase
         $vectorizer->method('vectorize')->willReturn(new Vector(array_fill(0, 768, 0.5)));
 
         $buildCommand = new BuildCommand(
-            $logger ?? new NullLogger(),
+            $logger,
             $generator ?? new DatasetGenerator(
                 new PullsFetcher($githubClient, new HttpHeaderParser(), 3600),
                 new ReviewsFetcher($githubClient, new HttpHeaderParser(), 3600),
@@ -131,9 +131,10 @@ final class BuildCommandTest extends TestCase
             new Builder(
                 $store ?? self::createStubForIntersectionOfInterfaces([StoreInterface::class, ManagedStoreInterface::class]),
                 $vectorizer,
-                $logger ?? new NullLogger(),
+                new NullLogger(),
                 $this->datasetDirectory,
             ),
+            $environment,
         );
 
         return new CommandTester($buildCommand);

@@ -10,6 +10,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 #[AsCommand(
     name: self::NAME,
@@ -24,6 +25,8 @@ final readonly class BuildCommand
         private LoggerInterface $logger,
         private DatasetGenerator $datasetGenerator,
         private Builder $builder,
+        #[Autowire('%kernel.environment%')]
+        private string $environment,
     ) {
     }
 
@@ -44,7 +47,11 @@ final readonly class BuildCommand
 
             return Command::SUCCESS;
         } catch (\Throwable $throwable) {
-            $this->logger->error($throwable->getMessage());
+            $this->logger->error($throwable->getMessage(), ['exception' => $throwable]);
+
+            if ('dev' === $this->environment) {
+                throw $throwable;
+            }
 
             return Command::FAILURE;
         }
