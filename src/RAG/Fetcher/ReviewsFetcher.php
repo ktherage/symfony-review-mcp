@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ktherage\SymfonyReviewMcp\RAG\Fetcher;
 
+use Symfony\Component\HttpClient\CachePolicy;
 use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -12,6 +13,7 @@ final readonly class ReviewsFetcher
     public function __construct(
         private HttpClientInterface $client,
         private HttpHeaderParser $linkParser,
+        private int $cacheTtl,
     ) {
     }
 
@@ -45,6 +47,11 @@ final readonly class ReviewsFetcher
             'headers' => [
                 'Accept' => 'application/vnd.github+json',
             ],
+            'extra' => ['cache_policy' => function (CachePolicy $policy, int $statusCode): void {
+                if (200 === $statusCode) {
+                    $policy->expiresAfter($this->cacheTtl);
+                }
+            }],
         ];
         $comments = [];
 

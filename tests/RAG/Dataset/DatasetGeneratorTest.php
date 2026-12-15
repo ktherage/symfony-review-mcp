@@ -127,8 +127,8 @@ final class DatasetGeneratorTest extends TestCase
         $githubClient = new GithubHttpClient($inner);
 
         return new DatasetGenerator(
-            new PullsFetcher($githubClient, new HttpHeaderParser()),
-            new ReviewsFetcher($githubClient, new HttpHeaderParser()),
+            new PullsFetcher($githubClient, new HttpHeaderParser(), 3600),
+            new ReviewsFetcher($githubClient, new HttpHeaderParser(), 3600),
             new NullLogger(),
             $this->directory,
         );

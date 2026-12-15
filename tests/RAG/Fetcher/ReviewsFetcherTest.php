@@ -21,7 +21,7 @@ final class ReviewsFetcherTest extends TestCase
      */
     private function makeFetcher(array $comments): ReviewsFetcher
     {
-        return new ReviewsFetcher(new MockHttpClient(new MockResponse(json_encode($comments, \JSON_THROW_ON_ERROR))), new HttpHeaderParser());
+        return new ReviewsFetcher(new MockHttpClient(new MockResponse(json_encode($comments, \JSON_THROW_ON_ERROR))), new HttpHeaderParser(), 3600);
     }
 
     public function testFetchMapsReviewFields(): void
@@ -129,7 +129,7 @@ final class ReviewsFetcherTest extends TestCase
             return new MockResponse(json_encode([['id' => 2, 'in_reply_to_id' => 1, 'user' => ['login' => 'bob'], 'body' => 'late reply']], \JSON_THROW_ON_ERROR));
         }, 'https://api.github.com');
 
-        $reviews = iterator_to_array((new ReviewsFetcher($mockHttpClient, new HttpHeaderParser()))->fetch(123));
+        $reviews = iterator_to_array((new ReviewsFetcher($mockHttpClient, new HttpHeaderParser(), 3600))->fetch(123));
 
         self::assertCount(2, $requestedUrls);
         self::assertMatchesRegularExpression('#^https://api\.github\.com/repos/[^/]+/[^/]+/pulls/123/comments\?per_page=100$#', $requestedUrls[0]);
@@ -157,7 +157,7 @@ final class ReviewsFetcherTest extends TestCase
     public function testFetchRethrowsHttpExceptions(): void
     {
         $mockHttpClient = new MockHttpClient(static fn (): MockResponse => throw new ClientException(new MockResponse('', ['http_code' => 500])));
-        $fetcher = new ReviewsFetcher($mockHttpClient, new HttpHeaderParser());
+        $fetcher = new ReviewsFetcher($mockHttpClient, new HttpHeaderParser(), 3600);
 
         $this->expectException(HttpExceptionInterface::class);
 

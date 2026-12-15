@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Ktherage\SymfonyReviewMcp;
 
 use Ktherage\SymfonyReviewMcp\Command\BuildCommand;
-use Ktherage\SymfonyReviewMcp\HTTP\CachedHttpClient;
-use Ktherage\SymfonyReviewMcp\HTTP\CacheTtlResolver;
 use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
 use Ktherage\SymfonyReviewMcp\HTTP\LoggedHttpClient;
 use Ktherage\SymfonyReviewMcp\RAG\Fetcher\PullsFetcher;
@@ -29,11 +27,12 @@ use Symfony\AI\Store\Retriever;
 use Symfony\AI\Store\RetrieverInterface;
 use Symfony\AI\Store\StoreInterface;
 use Symfony\Bundle\MonologBundle\MonologBundle;
-use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemTagAwareAdapter;
 use Symfony\Component\Console\ConsoleBundle;
 use Symfony\Component\DependencyInjection\Kernel\AbstractKernel;
 use Symfony\Component\DependencyInjection\Kernel\KernelTrait;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\HttpClient\CachingHttpClient;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Component\WebLink\HttpHeaderParser;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -105,11 +104,11 @@ class Kernel extends AbstractKernel
                 ->autowire()
 
             // HTTP Caching
-            ->set('http_cache', FilesystemAdapter::class)
+            ->set('http_cache', FilesystemTagAwareAdapter::class)
                 ->args([
                     '$namespace' => 'http_cache',
                     '$directory' => $this->getProjectDir().'/var/',
-                    '$defaultLifetime' => 3600 * 24 * 365,
+                    '$defaultLifetime' => 0,
                 ])
 
             // HTTP Clients & decorators
@@ -122,17 +121,15 @@ class Kernel extends AbstractKernel
                     '$logger' => service(LoggerInterface::class),
                 ])
 
-            ->set(CacheTtlResolver::class)
-                ->args([
-                    '$rules' => env('json:HTTP_CACHE_TTL_RULES'),
-                ])
-            ->set('cached.github.http_client', CachedHttpClient::class)
+            ->set('cached.github.http_client', CachingHttpClient::class)
                 ->args([
                     '$client' => service(LoggedHttpClient::class),
                     '$cache' => service('http_cache'),
-                    '$logger' => service(LoggerInterface::class),
-                    '$ttlResolver' => service(CacheTtlResolver::class),
+                    '$sharedCache' => false,
+                    // Also caps the TTL set by the fetchers.
+                    '$maxTtl' => env('int:GITHUB_REVIEW_TTL'),
                 ])
+                ->call('setLogger', [service(LoggerInterface::class)])
             ->set(GithubHttpClient::class)
                 ->args([
                     '$client' => service('cached.github.http_client'),
@@ -145,12 +142,14 @@ class Kernel extends AbstractKernel
                 ->autowire()
                 ->args([
                     '$client' => service(GithubHttpClient::class),
+                    '$cacheTtl' => env('int:GITHUB_PULL_REQUEST_TTL'),
                 ])
 
             ->set(ReviewsFetcher::class)
                 ->autowire()
                 ->args([
                     '$client' => service(GithubHttpClient::class),
+                    '$cacheTtl' => env('int:GITHUB_REVIEW_TTL'),
                 ])
 
             ->set(BuildCommand::class)

@@ -61,7 +61,7 @@ final class PullsFetcherTest extends TestCase
             )]]);
         });
 
-        return new PullsFetcher(new GithubHttpClient($mockHttpClient), new HttpHeaderParser());
+        return new PullsFetcher(new GithubHttpClient($mockHttpClient), new HttpHeaderParser(), 3600);
     }
 
     public function testFetchYieldsOnlyMergedPullsWithAllFields(): void

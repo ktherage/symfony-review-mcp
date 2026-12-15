@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ktherage\SymfonyReviewMcp\RAG\Fetcher;
 
 use Ktherage\SymfonyReviewMcp\HTTP\GithubHttpClient;
+use Symfony\Component\HttpClient\CachePolicy;
 use Symfony\Component\WebLink\HttpHeaderParser;
 
 final readonly class PullsFetcher
@@ -12,6 +13,7 @@ final readonly class PullsFetcher
     public function __construct(
         private GithubHttpClient $client,
         private HttpHeaderParser $linkParser,
+        private int $cacheTtl,
     ) {
     }
 
@@ -26,6 +28,11 @@ final readonly class PullsFetcher
                 'state' => 'all',
                 'per_page' => 100,
             ],
+            'extra' => ['cache_policy' => function (CachePolicy $policy, int $statusCode): void {
+                if (200 === $statusCode) {
+                    $policy->expiresAfter($this->cacheTtl);
+                }
+            }],
         ];
 
         do {

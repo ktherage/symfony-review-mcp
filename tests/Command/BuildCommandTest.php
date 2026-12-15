@@ -50,8 +50,8 @@ final class BuildCommandTest extends TestCase
     public function testSkipsGenerationWhenFlagIsSet(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))), new HttpHeaderParser()),
-            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate')), new HttpHeaderParser()),
+            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate'))), new HttpHeaderParser(), 3600),
+            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('should not generate')), new HttpHeaderParser(), 3600),
             new NullLogger(),
             $this->datasetDirectory,
         );
@@ -89,8 +89,8 @@ final class BuildCommandTest extends TestCase
     public function testReturnsFailureWhenGenerationThrows(): void
     {
         $generator = new DatasetGenerator(
-            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))), new HttpHeaderParser()),
-            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), new HttpHeaderParser()),
+            new PullsFetcher(new GithubHttpClient(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down'))), new HttpHeaderParser(), 3600),
+            new ReviewsFetcher(new MockHttpClient(static fn (): MockResponse => throw new \LogicException('API down')), new HttpHeaderParser(), 3600),
             new NullLogger(),
             $this->datasetDirectory,
         );
@@ -123,8 +123,8 @@ final class BuildCommandTest extends TestCase
         $buildCommand = new BuildCommand(
             $logger ?? new NullLogger(),
             $generator ?? new DatasetGenerator(
-                new PullsFetcher($githubClient, new HttpHeaderParser()),
-                new ReviewsFetcher($githubClient, new HttpHeaderParser()),
+                new PullsFetcher($githubClient, new HttpHeaderParser(), 3600),
+                new ReviewsFetcher($githubClient, new HttpHeaderParser(), 3600),
                 new NullLogger(),
                 $this->datasetDirectory,
             ),

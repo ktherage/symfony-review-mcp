@@ -133,7 +133,8 @@ All configuration lives in `.env`:
 | `GITHUB_TOKEN` | [GitHub personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) |
 | `QDRANT_DSN` | Qdrant service URL (e.g. `http://qdrant_db:6333`) |
 | `OLLAMA_DSN` | Ollama service URL (e.g. `http://ollama:11434`) |
-| `HTTP_CACHE_TTL_RULES` | JSON object `{"regex on 'METHOD url'": ttl_seconds}`; first match wins, `0` = no cache, no match = 365 days |
+| `GITHUB_PULL_REQUEST_TTL` | Cache TTL of PR list pages, in seconds (default `86400`, 1 day) |
+| `GITHUB_REVIEW_TTL` | Cache TTL of merged PR review comments, in seconds (default `31536000`, 1 year); also the cache's max TTL |
 | `EMBEDDING_MODEL` | Ollama embedding model (default `hf.co/ggml-org/embeddinggemma-300m-qat-q8_0-GGUF:Q8_0`) |
 | `EMBEDDING_DIMENSIONS` | Vector dimension of that model (default `768`) |
 | `QDRANT_COLLECTION` | Qdrant collection name (default `reviews`) |
@@ -218,7 +219,7 @@ follows the `rel="next"` URL of the
 [`Link` header](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
 (parsed with Symfony WebLink's `HttpHeaderParser`)
 until the last page, which has none. PR list pages slide as new PRs land, so they get one day. Review comments of a merged PR
-are frozen, so they keep the 365-day default.
+are frozen, so they are cached for `GITHUB_REVIEW_TTL` (1 year by default).
 
 `ReviewsFetcher` then walks `GET /repos/symfony/symfony/pulls/{id}/comments?per_page=100` per PR,
 following `rel="next"` the same way until every page is collected, and rebuilds the
@@ -233,24 +234,18 @@ Both fetchers go through a small chain of [HTTP decorators](https://symfony.com/
 
 ```mermaid
 flowchart TD
-    A["GithubHttpClient (scoping + Bearer auth)"] --> B["CachedHttpClient (filesystem cache, TTL per rule)"]
+    A["GithubHttpClient (scoping + Bearer auth)"] --> B["CachingHttpClient (private filesystem cache, TTL per request)"]
     B --> C["LoggedHttpClient (structured logging)"]
     C --> D["HttpClient::create() (native Symfony)"]
 ```
 
-Each decorator adds one responsibility. `CachedHttpClient` asks `CacheTtlResolver` for the TTL of the first matching
-`HTTP_CACHE_TTL_RULES` regex (`0` skips the cache), never caches error responses (URL-only keys, fine for the GitHub GET fetchers), otherwise stores a serializable
-`CachedResponse`. The serialization trap: [`HttpClient::getInfo()`](https://symfony.com/doc/current/http_client.html#information-related-to-the-response)
-contains a `pause_handler` key holding a `Closure`, which cannot be serialized — `CachedResponse`
-filters non-serializable values out:
-
-```php
-$this->info = array_filter($info, static fn ($v): bool => !$v instanceof \Closure);
-```
-
-Without that filter, `FilesystemAdapter` fails *silently* (the serialization exception is swallowed
-by `DefaultMarshaller` with `throwOnSerializationFailure` set to `false`) and the cache key is
-quietly dropped.
+Each decorator adds one responsibility. Caching is Symfony's
+[`CachingHttpClient`](https://symfony.com/doc/current/http_client.html#caching-requests-and-responses)
+(private cache, since requests carry the Bearer token; `maxTtl` raised to 1 year). Each fetcher forces
+its TTL through the `extra.cache_policy` request option, for successful responses only: PR list pages
+for 1 day (they slide as new PRs land), merged PR review comments for 1 year (they are frozen). Error
+responses (403/429 rate limits...) are never cached, and once an entry expires it is revalidated with
+GitHub's `ETag`.
 
 ### Dataset generation
 
@@ -338,9 +333,6 @@ src/
 ├── Command/
 │   └── BuildCommand.php             # CLI command: mcp:build
 ├── HTTP/
-│   ├── CacheTtlResolver.php         # HTTP_CACHE_TTL_RULES: first matching regex → TTL
-│   ├── CachedHttpClient.php         # filesystem cache decorator (TTL from CacheTtlResolver)
-│   ├── CachedResponse.php           # serializable response (filters Closures)
 │   ├── GithubHttpClient.php         # GitHub scoping + Bearer auth
 │   └── LoggedHttpClient.php         # structured logging decorator
 ├── Kernel.php                       # Symfony HTTP-less kernel & DI wiring
