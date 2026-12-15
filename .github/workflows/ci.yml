@@ -41,4 +41,4 @@ jobs:
         run: vendor/bin/phpunit
 
       - name: Rector
-        run: vendor/bin/rector
+        run: vendor/bin/rector process --dry-run --no-progress-bar
