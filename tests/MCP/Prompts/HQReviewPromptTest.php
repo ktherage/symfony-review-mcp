@@ -26,6 +26,6 @@ final class HQReviewPromptTest extends TestCase
         $last = $messages[14];
         self::assertSame('user', $last['role']);
         self::assertStringContainsString('Finally format reviews this way:', $last['content']);
-        self::assertStringContainsString('fabpot (coding standards, naming, DX)', $last['content']);
+        self::assertStringContainsString('# alice (naming, readability, tests)', $last['content']);
     }
 }
