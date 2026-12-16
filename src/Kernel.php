@@ -62,7 +62,6 @@ class Kernel extends AbstractKernel
             ->load('Ktherage\\SymfonyReviewMcp\\', __DIR__.'/')
                 ->autoconfigure()
                 ->autowire()
-                ->bind('$storageDirectory', $this->getProjectDir().'/var/dataset')
                 ->bind('$datasetDirectory', $this->getProjectDir().'/var/dataset')
 
             ->set(StoreInterface::class, Store::class)

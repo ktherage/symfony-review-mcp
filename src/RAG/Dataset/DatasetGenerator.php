@@ -17,7 +17,7 @@ final readonly class DatasetGenerator
         private PullsFetcher $pullsFetcher,
         private ReviewsFetcher $reviewsFetcher,
         private LoggerInterface $logger,
-        private string $storageDirectory,
+        private string $datasetDirectory,
     ) {
     }
 
@@ -27,12 +27,12 @@ final readonly class DatasetGenerator
         foreach ($pulls as $pullId => $pull) {
             $this->logger->info('Handling {pull}', ['pull' => $pullId]);
             $file = 'pull-'.$pullId.'.txt';
-            if (file_exists($this->storageDirectory.'/'.$file)) {
+            if (file_exists($this->datasetDirectory.'/'.$file)) {
                 $this->logger->info('File {file} already exists.', ['file' => $file]);
                 continue;
             }
 
-            if (file_exists($this->storageDirectory.'/'.Builder::RAGGED_PREFIX.$file)) {
+            if (file_exists($this->datasetDirectory.'/'.Builder::RAGGED_PREFIX.$file)) {
                 $this->logger->info('File {file} exists and flagged as already RAGed.', ['file' => Builder::RAGGED_PREFIX.$file]);
                 continue;
             }
@@ -45,7 +45,7 @@ final readonly class DatasetGenerator
                 $this->logger->debug('Writing review to {file}', ['file' => $file]);
 
                 file_put_contents(
-                    $this->storageDirectory.'/'.$file,
+                    $this->datasetDirectory.'/'.$file,
                     <<<TXT
                     {$pullRequestContext}
 
