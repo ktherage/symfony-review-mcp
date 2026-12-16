@@ -177,16 +177,6 @@ class Kernel extends AbstractKernel
             'discovery' => [
                 'scan_dirs' => ['src/MCP'],
             ],
-
-            // HTTP transport configuration (optional)
-            //            'http' => [
-            //                'path' => '/_mcp',
-            //                'session' => [
-            //                    'store' => 'file',
-            //                    'directory' => '%kernel.cache_dir%/sessions',
-            //                    'ttl' => 3600,
-            //                ]
-            //            ]
         ]);
         $container->extension('monolog', [
             'handlers' => [

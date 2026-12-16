@@ -20,7 +20,6 @@ return function (array $context) {
     $kernel->boot();
 
     $app = new Application('Symfony reviewer MCP', $context['APP_VERSION'], $kernel->getContainer());
-//    $app->setDefaultCommand('mcp:serve');
     $app->addCommand($kernel->getContainer()->get(BuildCommand::class));
 
     return $app;
